@@ -35,10 +35,41 @@ const BUGS = {
 
 const CLUE_STEPS = [
   { title: "Annual Payment", result: "Verified ✓", detail: "The annual payment was successfully processed." },
-  { title: "Credits Reset", result: "Failed ✗", detail: "Credits did not reset according to the billing cycle." },
+  { title: "Credits Reset", result: "Final cycle: incorrect ✗", detail: "In the last cycle of the annual plan, credits did not reset correctly." },
   { title: "UI vs PostgreSQL", result: "Cross-checked", detail: "Compared subscription state, billing records and stored credits to isolate the mismatch." }
 ];
-
+const INVESTIGATIONS = [
+  {
+    tag: "COMPLEX BUG #1",
+    title: "Annual plan: credit reset date didn’t match the end of the billing cycle",
+    status: "Fixed and verified",
+    resolved: true,
+    rows: [
+      ["Context", "Annual plans run 365 days (366 in a leap year), with credits reset every 30 days."],
+      ["Symptom", "Twelve 30-day cycles cover 360 days, so the last cycle is only 5 days (6 in a leap year). In that last month the UI didn’t reset the correct number of credits, even though the payment chart showed the full amount. Expected: the end-cycle date equals the reset-cycle date."],
+      ["Evidence", "Set up a yearly-plan workspace and advanced the dates in the database to reach the final reset. Compared UI and DB, and documented the mismatched values side by side in Jira."],
+      ["Technical cause", "The reset schedule used fixed 30-day steps and did not account for the end of the annual cycle."],
+      ["Why it escaped", "A legacy feature with incomplete documentation. The previous owner’s test cases didn’t cover it, and the developer confirmed it had been skipped in earlier releases because analysing the fix took time."],
+      ["Fix & verification", "The developer fixed it. I retested the annual reset scenario and the related payment flows."],
+      ["Priority / severity", "High priority: it affects billing accuracy that paying users can see. Medium severity: limited to the final cycle of annual plans, with no crash."],
+      ["Why it mattered", "It involves money and is visible in the UI. Users who notice would doubt the billing, which hurts trust and the business."]
+    ]
+  },
+  {
+    tag: "COMPLEX BUG #2",
+    title: "Switching workspace didn’t switch the data (flaky)",
+    status: "Unresolved when I left the team",
+    resolved: false,
+    rows: [
+      ["Context", "A Chrome extension (a side panel) built from a creative-studio web app. One account can have several workspaces, each meant to have fully separate data."],
+      ["Observed behavior", "After switching from workspace A to B, the panel still showed A’s data and B could operate on it. I confirmed the effect by opening a new tab and logging into the web app as workspace A: its credits had been deducted, products added in B appeared there, and the templates and ads shown were B’s. B itself showed no data in the web app. I verified the changes in the UI and in the API responses in the DevTools Network tab. Sometimes switching also showed a blank error page."],
+      ["Frequency", "Observed in about 5–7 of 10 attempts during QA and BA testing and demos. This is what we saw while testing, not a measured production rate. Developers could not reproduce it."],
+      ["Investigation", "Worked closely with the developer to reproduce it, logged each step in real time with the environment and state at every occurrence, tested different hypotheses, retested the bug and related flows, and documented it."],
+      ["Developer’s hypothesis", "Related to the email of the Google account signed into Chrome. Not confirmed, and there may be other causes."],
+      ["Status", "Unresolved when I left the team."]
+    ]
+  }
+];
 const TEASERS = [
   {
     question: "Age field accepts 18–60. Which boundary values should you test?",
@@ -145,6 +176,7 @@ function App() {
   const [sudokuStatus, setSudokuStatus] = useState("");
   const [revealed, setRevealed] = useState(new Set());
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [showInvestigation, setShowInvestigation] = useState(false);
 
   const bugCount = foundBugs.size;
 
@@ -347,7 +379,7 @@ function App() {
   <Download size={16} /> Download CV (PDF)
 </a>
 
-                  <a href="https://github.com/anvnt2312/qa-playwright-promer" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-[#141414] px-6 py-3.5 text-sm font-bold hover:bg-[#141414] hover:text-white">
+                  <a href="https://github.com/anvnt2312" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-[#141414] px-6 py-3.5 text-sm font-bold hover:bg-[#141414] hover:text-white">
                     <Code2 size={15} /> GitHub
                   </a>
                   <a href="https://www.linkedin.com/in/thuyanvnt/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-[#141414] px-6 py-3.5 text-sm font-bold hover:bg-[#141414] hover:text-white">
@@ -535,7 +567,7 @@ function App() {
               </div>
               <h3 className="editorial mt-6 text-3xl font-bold">FireGroup</h3>
               <p className="mt-1 text-sm text-black/70">12/2025 – 05/2026 · Shopify AI Creative Studio</p>
-              <p className="mt-5 text-base leading-7">Main QA for billing, subscriptions, credits, and AI ads generation. Caught an annual billing cycle bug where credits failed to reset by cross-checking requirements, UI, and PostgreSQL.</p>
+              <p className="mt-5 text-base leading-7">Main QA for billing, subscriptions, credits, and AI ads generation. Caught an annual-plan bug where credits did not reset correctly in the final cycle, by cross-checking requirements, UI, and PostgreSQL.</p>
               <div className="mt-7 border border-[#141414] bg-[#EFECE4] p-4">
                 <div className="flex items-center justify-between">
                   <span className="mono text-xs font-bold tracking-widest">INTERACTIVE EVIDENCE</span>
@@ -554,6 +586,14 @@ function App() {
                   <button onClick={() => setClueIndex((clueIndex + 1) % 3)} className="bg-[#141414] px-4 py-2 text-xs font-bold text-white hover:bg-[#E55B3C]">Next clue <ChevronRight className="inline" size={12}/></button>
                 </div>
               </div>
+              <button
+                  onClick={() => setShowInvestigation((v) => !v)}
+                  aria-expanded={showInvestigation}
+                  className="mt-5 inline-flex items-center gap-2 border border-[#141414] px-4 py-2.5 text-sm font-bold hover:bg-[#141414] hover:text-white"
+                >
+                  {showInvestigation ? "Hide the investigation" : "Read the full investigation"}
+                  <ArrowDown size={14} className={showInvestigation ? "rotate-180" : ""} />
+              </button>
             </article>
 
             {/* SQUARE */}
@@ -578,7 +618,38 @@ function App() {
   </div>
 </div>
             </article>
-
+{showInvestigation && (
+  <section
+    aria-label="FireGroup full investigation"
+    className="border-b border-r border-[#141414] bg-[#F9F6F0] p-6 md:col-span-2 md:p-10"
+  >
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="mono text-xs font-bold tracking-widest text-[#E55B3C]">CASE FILE 01 · FULL INVESTIGATION</span>
+      <button onClick={() => setShowInvestigation(false)} className="text-sm font-bold underline">Close ✕</button>
+    </div>
+    <div className="mt-6 grid gap-8 lg:grid-cols-2">
+      {INVESTIGATIONS.map((bug) => (
+        <div key={bug.tag} className="border border-[#141414] bg-white/60 p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="mono text-xs font-bold tracking-widest">{bug.tag}</span>
+            <span className={`border border-[#141414] px-2 py-1 text-xs font-bold ${bug.resolved ? "bg-[#F3B749]" : "bg-[#EFECE4]"}`}>
+              {bug.status}
+            </span>
+          </div>
+          <h4 className="editorial mt-4 text-2xl font-bold leading-snug">{bug.title}</h4>
+          <dl className="mt-5 space-y-4">
+            {bug.rows.map(([label, text]) => (
+              <div key={label}>
+                <dt className="mono text-xs font-bold uppercase tracking-widest text-[#E55B3C]">{label}</dt>
+                <dd className="mt-1 text-base leading-7 text-black/80">{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
             {/* ASIM */}
             <article className="border-b border-r border-[#141414] p-6 md:p-8">
               <span className="mono text-xs font-bold text-[#E55B3C]">CASE FILE 03 / 2021–2022</span>
@@ -885,6 +956,7 @@ function App() {
         tagText: "Hands-on",
         docLabel: "GIT LOG",
         img: "/images/playwright-repo.png",
+        href: "https://github.com/anvnt2312/cura-automation",
         folderBg: "bg-[#141414]",
         textColor: "text-[#F9F6F0]",
         subColor: "text-[#F9F6F0]/75",
@@ -1082,7 +1154,7 @@ function App() {
     </div>
 
     <div className="mt-8 space-y-4 border-t border-black/20 pt-6">
-      <a href="https://github.com/anvnt2312/qa-playwright-promer" target="_blank" rel="noreferrer" className="flex items-center justify-between text-sm font-bold hover:text-[#E55B3C]">
+      <a href="https://github.com/anvnt2312" target="_blank" rel="noreferrer" className="flex items-center justify-between text-sm font-bold hover:text-[#E55B3C]">
         GitHub <ArrowUpRight size={16} />
       </a>
       <a href="https://www.linkedin.com/in/thuyanvnt/" target="_blank" rel="noreferrer" className="flex items-center justify-between text-sm font-bold hover:text-[#E55B3C]">
