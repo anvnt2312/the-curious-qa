@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import {
   ArrowDown, ArrowUpRight, Mail, Download,
   Star, Sparkles, Coffee, ChevronRight, ChevronLeft, Check,
@@ -40,33 +40,80 @@ const CLUE_STEPS = [
 ];
 const INVESTIGATIONS = [
   {
-    tag: "COMPLEX BUG #1",
-    title: "Annual plan: credit reset date didn’t match the end of the billing cycle",
+    id: "billing-reset",
+    tag: "INVESTIGATION 01",
+    title: "Annual Plan: Credits Didn’t Reset Correctly in the Final Cycle",
     status: "Fixed and verified",
     resolved: true,
-    rows: [
-      ["Context", "Annual plans run 365 days (366 in a leap year), with credits reset every 30 days."],
-      ["Symptom", "Twelve 30-day cycles cover 360 days, so the last cycle is only 5 days (6 in a leap year). In that last month the UI didn’t reset the correct number of credits, even though the payment chart showed the full amount. Expected: the end-cycle date equals the reset-cycle date."],
-      ["Evidence", "Set up a yearly-plan workspace and advanced the dates in the database to reach the final reset. Compared UI and DB, and documented the mismatched values side by side in Jira."],
-      ["Technical cause", "The reset schedule used fixed 30-day steps and did not account for the end of the annual cycle."],
-      ["Why it escaped", "A legacy feature with incomplete documentation. The previous owner’s test cases didn’t cover it, and the developer confirmed it had been skipped in earlier releases because analysing the fix took time."],
-      ["Fix & verification", "The developer fixed it. I retested the annual reset scenario and the related payment flows."],
-      ["Priority / severity", "High priority: it affects billing accuracy that paying users can see. Medium severity: limited to the final cycle of annual plans, with no crash."],
-      ["Why it mattered", "It involves money and is visible in the UI. Users who notice would doubt the billing, which hurts trust and the business."]
+    summary: "Found by comparing the UI with the database. Fixed by the developer and retested.",
+    sections: [
+      { label: "Context", items: [
+        "Annual plans run 365 days (366 in a leap year).",
+        "Credits reset every 30 days."
+      ]},
+      { label: "What I saw", items: [
+        "Twelve 30-day cycles cover 360 days, so the last cycle is only 5 days (6 in a leap year).",
+        "In that last month the UI didn’t reset the correct number of credits, even though the payment chart showed the full amount.",
+        "Expected: the end-cycle date equals the reset-cycle date."
+      ]},
+      { label: "Evidence", items: [
+        "Set up a yearly-plan workspace.",
+        "Advanced the dates in the database to reach the final reset.",
+        "Compared the UI with the database: the end-cycle date and the reset-cycle date did not match.",
+        "Documented the mismatched values side by side in Jira."
+      ]},
+      { label: "Cause", items: [
+        "Technical: the reset schedule used fixed 30-day steps and did not account for the end of the annual cycle.",
+        "Why it escaped: a legacy feature with incomplete documentation. The previous test cases didn’t cover it, and the developer confirmed it had been skipped in earlier releases because analysing the fix took time."
+      ]},
+      { label: "Outcome", items: [
+        "The developer fixed it. I retested the annual reset scenario and the related payment flows.",
+        "Priority: High, because it affects billing accuracy that paying users can see.",
+        "Severity: Medium, because it was limited to the final cycle of annual plans, with no crash."
+      ]},
+      { label: "Why it mattered", items: [
+        "It involves money and is visible in the UI.",
+        "Users who notice would doubt the billing, which hurts trust and the business."
+      ]}
     ]
   },
   {
-    tag: "COMPLEX BUG #2",
-    title: "Switching workspace didn’t switch the data (flaky)",
+    id: "workspace-switch",
+    tag: "INVESTIGATION 02",
+    title: "Switching Workspace Didn’t Switch the Data (Intermittent)",
     status: "Unresolved when I left the team",
     resolved: false,
-    rows: [
-      ["Context", "A Chrome extension (a side panel) built from a creative-studio web app. One account can have several workspaces, each meant to have fully separate data."],
-      ["Observed behavior", "After switching from workspace A to B, the panel still showed A’s data and B could operate on it. I confirmed the effect by opening a new tab and logging into the web app as workspace A: its credits had been deducted, products added in B appeared there, and the templates and ads shown were B’s. B itself showed no data in the web app. I verified the changes in the UI and in the API responses in the DevTools Network tab. Sometimes switching also showed a blank error page."],
-      ["Frequency", "Observed in about 5–7 of 10 attempts during QA and BA testing and demos. This is what we saw while testing, not a measured production rate. Developers could not reproduce it."],
-      ["Investigation", "Worked closely with the developer to reproduce it, logged each step in real time with the environment and state at every occurrence, tested different hypotheses, retested the bug and related flows, and documented it."],
-      ["Developer’s hypothesis", "Related to the email of the Google account signed into Chrome. Not confirmed, and there may be other causes."],
-      ["Status", "Unresolved when I left the team."]
+    summary: "Intermittent and hard to reproduce. Hypothesis documented; unresolved when I left the team.",
+    sections: [
+      { label: "Context", items: [
+        "A Chrome extension (a side panel) built from a creative-studio web app.",
+        "One account can have several workspaces, each meant to have fully separate data."
+      ]},
+      { label: "What I saw", items: [
+        "After switching from workspace A to B, the panel still showed A’s data and B could operate on it.",
+        "Sometimes switching also showed a blank error page."
+      ]},
+      { label: "Evidence", items: [
+        "Opened a new tab and logged into the web app as workspace A.",
+        "A’s credits had been deducted, products added in B appeared there, and the templates and ads shown were B’s.",
+        "B itself showed no data in the web app.",
+        "Verified the changes in the UI and in the API responses in the DevTools Network tab."
+      ]},
+      { label: "How often", items: [
+        "About 5–7 of 10 attempts during QA and BA testing and demos.",
+        "This is what we observed while testing, not a measured production rate.",
+        "Developers could not reproduce it."
+      ]},
+      { label: "Investigation", items: [
+        "Worked closely with the developer to reproduce it.",
+        "Logged each step in real time, with the environment and state at every occurrence.",
+        "Tested different hypotheses, retested the bug and related flows, and documented it."
+      ]},
+      { label: "Developer’s hypothesis", items: [
+        "Related to the email of the Google account signed into Chrome.",
+        "Not confirmed; there may be other causes."
+      ]},
+      { label: "Status", items: ["Unresolved when I left the team."] }
     ]
   }
 ];
@@ -176,7 +223,34 @@ function App() {
   const [sudokuStatus, setSudokuStatus] = useState("");
   const [revealed, setRevealed] = useState(new Set());
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [showInvestigation, setShowInvestigation] = useState(false);
+  const [activeInv, setActiveInv] = useState(null);
+  const [trackerOpen, setTrackerOpen] = useState(false);
+  const lastTrigger = useRef(null);
+  const dialogRef = useRef(null);
+
+  const openInv = (id, e) => {
+    lastTrigger.current = e.currentTarget;
+    setActiveInv(id);
+  };
+  const closeInv = () => {
+    setActiveInv(null);
+    lastTrigger.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!activeInv) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") closeInv();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeInv]);
 
   const bugCount = foundBugs.size;
 
@@ -543,7 +617,7 @@ function App() {
 
         {/* 03 — CASE STUDIES */}
         <section id="cases" className="border-b border-[#141414] p-6 md:p-12">
-          <SectionLabel number="04">WORK HISTORY & CASE STUDIES</SectionLabel>
+          <SectionLabel number="03">WORK HISTORY & CASE STUDIES</SectionLabel>
           <div className="mt-8 flex flex-wrap items-end justify-between gap-5">
             <div>
               <h2 className="editorial text-5xl font-bold tracking-tight md:text-7xl">
@@ -568,32 +642,25 @@ function App() {
               <h3 className="editorial mt-6 text-3xl font-bold">FireGroup</h3>
               <p className="mt-1 text-sm text-black/70">12/2025 – 05/2026 · Shopify AI Creative Studio</p>
               <p className="mt-5 text-base leading-7">Main QA for billing, subscriptions, credits, and AI ads generation. Caught an annual-plan bug where credits did not reset correctly in the final cycle, by cross-checking requirements, UI, and PostgreSQL.</p>
-              <div className="mt-7 border border-[#141414] bg-[#EFECE4] p-4">
-                <div className="flex items-center justify-between">
-                  <span className="mono text-xs font-bold tracking-widest">INTERACTIVE EVIDENCE</span>
-                  <span className="text-xs text-black/70">{clueIndex + 1}/3</span>
-                </div>
-                <div className="mt-5 flex items-center gap-2">
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#141414] text-xs ${clueIndex >= 0 ? "bg-[#F3B749]" : ""}`}>0{clueIndex + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-base font-black">{CLUE_STEPS[clueIndex].title}</p>
-                    <p className="mt-1 text-sm font-bold text-[#E55B3C]">{CLUE_STEPS[clueIndex].result}</p>
-                  </div>
-                </div>
-                <p className="mt-3 min-h-[45px] text-sm leading-6 text-black/80 md:text-base">{CLUE_STEPS[clueIndex].detail}</p>
-                <div className="mt-4 flex items-center justify-between">
-                  <button onClick={() => setClueIndex(Math.max(0, clueIndex - 1))} disabled={clueIndex === 0} className="text-xs font-bold disabled:opacity-30"><ChevronLeft className="inline" size={14}/> Previous</button>
-                  <button onClick={() => setClueIndex((clueIndex + 1) % 3)} className="bg-[#141414] px-4 py-2 text-xs font-bold text-white hover:bg-[#E55B3C]">Next clue <ChevronRight className="inline" size={12}/></button>
-                </div>
+                            <div className="mt-7 space-y-3">
+                {INVESTIGATIONS.map((inv) => (
+                  <button
+                    key={inv.id}
+                    onClick={(e) => openInv(inv.id, e)}
+                    className="block w-full border border-[#141414] bg-[#EFECE4] p-4 text-left hover:bg-[#F3B749]/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="mono text-xs font-bold tracking-widest">{inv.tag}</span>
+                      <span className={`border border-[#141414] px-2 py-0.5 text-xs font-bold ${inv.resolved ? "bg-[#F3B749]" : "bg-[#F9F6F0]"}`}>{inv.status}</span>
+                    </div>
+                    <p className="editorial mt-3 text-xl font-bold leading-snug">{inv.title}</p>
+                    <p className="mt-2 text-base leading-6 text-black/75">{inv.summary}</p>
+                    <span className="mt-3 inline-flex items-center gap-1 text-sm font-bold underline">
+                      View full investigation <ArrowUpRight size={14} />
+                    </span>
+                  </button>
+                ))}
               </div>
-              <button
-                  onClick={() => setShowInvestigation((v) => !v)}
-                  aria-expanded={showInvestigation}
-                  className="mt-5 inline-flex items-center gap-2 border border-[#141414] px-4 py-2.5 text-sm font-bold hover:bg-[#141414] hover:text-white"
-                >
-                  {showInvestigation ? "Hide the investigation" : "Read the full investigation"}
-                  <ArrowDown size={14} className={showInvestigation ? "rotate-180" : ""} />
-              </button>
             </article>
 
             {/* SQUARE */}
@@ -611,6 +678,12 @@ function App() {
                 </div>
               </div>
               <p className="mt-6 text-base leading-7">Tested CMS and web apps on real devices using Postman, JMeter, and basic SQL; built reusable pre-release checklists for the QA team.</p>
+              <p className="mt-4 border-l-4 border-[#E55B3C] pl-4 text-base leading-7">
+              <strong>Finding:</strong> after a bug slipped to production, I built a pre-release checklist the whole QA team could use.
+              </p>
+              <p className="mt-3 text-base leading-7 text-black/75">
+                Also researched WCAG and Playwright and wrote guides for the team, and onboarded new teammates on how to test, report bugs, and work with developers, designers and communicators.
+              </p>
               <div className="mt-5 flex flex-wrap gap-2">
   <div className="inline-flex border border-[#141414] px-3 py-2 text-xs font-black tracking-widest">REUSABLE QA CHECKLISTS</div>
   <div className="inline-flex items-center gap-1.5 border border-[#141414] bg-[#F3B749] px-3 py-2 text-xs font-black tracking-widest">
@@ -618,38 +691,7 @@ function App() {
   </div>
 </div>
             </article>
-{showInvestigation && (
-  <section
-    aria-label="FireGroup full investigation"
-    className="border-b border-r border-[#141414] bg-[#F9F6F0] p-6 md:col-span-2 md:p-10"
-  >
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="mono text-xs font-bold tracking-widest text-[#E55B3C]">CASE FILE 01 · FULL INVESTIGATION</span>
-      <button onClick={() => setShowInvestigation(false)} className="text-sm font-bold underline">Close ✕</button>
-    </div>
-    <div className="mt-6 grid gap-8 lg:grid-cols-2">
-      {INVESTIGATIONS.map((bug) => (
-        <div key={bug.tag} className="border border-[#141414] bg-white/60 p-5 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="mono text-xs font-bold tracking-widest">{bug.tag}</span>
-            <span className={`border border-[#141414] px-2 py-1 text-xs font-bold ${bug.resolved ? "bg-[#F3B749]" : "bg-[#EFECE4]"}`}>
-              {bug.status}
-            </span>
-          </div>
-          <h4 className="editorial mt-4 text-2xl font-bold leading-snug">{bug.title}</h4>
-          <dl className="mt-5 space-y-4">
-            {bug.rows.map(([label, text]) => (
-              <div key={label}>
-                <dt className="mono text-xs font-bold uppercase tracking-widest text-[#E55B3C]">{label}</dt>
-                <dd className="mt-1 text-base leading-7 text-black/80">{text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </div>
-  </section>
-)}
+
             {/* ASIM */}
             <article className="border-b border-r border-[#141414] p-6 md:p-8">
               <span className="mono text-xs font-bold text-[#E55B3C]">CASE FILE 03 / 2021–2022</span>
@@ -662,7 +704,10 @@ function App() {
                   <p className="mt-1 text-sm text-black/70">Identity verification and data integrity</p>
                 </div>
               </div>
-              <p className="mt-6 text-base leading-7">Tested SIM registration, top-up, billing, and eKYC on real devices; uncovered log-vs-UI mismatches and face-check spoofing risks.</p>
+              <p className="mt-6 text-base leading-7">Tested chat, eKYC, SIM purchase and bill payment flows for a telecom app on real devices.</p>
+              <p className="mt-4 border-l-4 border-[#E55B3C] pl-4 text-base leading-7">
+                <strong>Finding:</strong> when scanning an ID card, the app detected incorrect user information. I checked the real-time logs and responses, then worked with the developer to find the cause and fix it.
+              </p>
             </article>
 
             {/* NETCO */}
@@ -678,6 +723,9 @@ function App() {
                 </div>
               </div>
               <p className="mt-6 text-base leading-7">Tested iOS/Android apps, reproduced elusive crashes using logs, and suggested practical UX fixes.</p>
+              <p className="mt-4 border-l-4 border-[#E55B3C] pl-4 text-base leading-7">
+                <strong>Finding:</strong> took part in product development and suggested UI/UX updates to help reduce negative feedback from delivery drivers, the app’s main users.
+              </p>
             </article>
           </div>
 
@@ -689,7 +737,7 @@ function App() {
 
         {/* 04 — AI REVIEW LAB */}
         <section id="lab" className="border-b border-[#141414] bg-[#EFECE4] p-6 md:p-12">
-          <SectionLabel number="05">AI UNDER REVIEW</SectionLabel>
+          <SectionLabel number="04">AI UNDER REVIEW</SectionLabel>
          <div className="mt-6 flex flex-col justify-between gap-6 md:flex-row md:items-end">
   <div>
     <h2 className="editorial text-5xl font-bold tracking-tight md:text-7xl">
@@ -825,7 +873,7 @@ function App() {
 
 {/* 05 — SKILLS */}
         <section id="skills" className="border-b border-[#141414] bg-[#141414] px-6 py-12 text-[#F9F6F0] md:px-12 md:py-16">
-          <SectionLabel number="03" light>THE QA CLASSIFIEDS</SectionLabel>
+          <SectionLabel number="05" light>THE QA CLASSIFIEDS</SectionLabel>
           <div className="mb-10 mt-8 flex flex-wrap items-end justify-between gap-5">
             <h2 className="editorial text-5xl font-bold tracking-tight md:text-7xl">Tools of the trade.</h2>
             <p className="max-w-md text-sm leading-6 text-white/65">A practical toolkit, built through real products and continuous learning.</p>
@@ -1121,6 +1169,20 @@ function App() {
       <p className="mt-7 max-w-2xl text-base leading-8 md:text-lg">
         Building something people rely on every day? Let's make it work for them. Open for Middle QA/QC roles.
       </p>
+            <ol className="mt-8 grid max-w-2xl gap-4 sm:grid-cols-2">
+        {[
+          ["Start from the requirements", "Read the workflow first and look for gaps and assumptions before testing."],
+          ["Investigate with evidence", "Compare the UI with API responses, SQL and logs."],
+          ["Report so it can be acted on", "Clear steps, evidence, priority and severity, discussed with developers and designers."],
+          ["Leave something reusable", "Checklists and short guides the team can keep using."]
+        ].map(([title, text], i) => (
+          <li key={title} className="border-t border-[#141414] pt-3">
+            <span className="mono text-xs font-bold tracking-widest">0{i + 1}</span>
+            <p className="mt-1 text-base font-black">{title}</p>
+            <p className="mt-1 text-sm leading-6 text-black/80">{text}</p>
+          </li>
+        ))}
+      </ol>
       <a
         href="mailto:thuyanvo352@gmail.com"
         className="mt-8 inline-flex items-center gap-3 border border-[#141414] bg-[#141414] px-6 py-4 text-sm font-black uppercase tracking-widest text-white transition hover:bg-[#E55B3C]"
@@ -1196,7 +1258,52 @@ function App() {
           </div>
         </footer>
       </main>
+      {/* INVESTIGATION MODAL */}
+      {activeInv && (() => {
+        const inv = INVESTIGATIONS.find((i) => i.id === activeInv);
+        return (
+          <div
+            className="fixed inset-0 z-[100] flex items-end justify-center bg-[#141414]/60 md:items-center md:p-6"
+            onClick={closeInv}
+          >
+            <div
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="inv-title"
+              tabIndex={-1}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-h-[92vh] w-full overflow-y-auto border-2 border-[#141414] bg-[#F9F6F0] p-6 shadow-[8px_8px_0_#141414] outline-none md:max-w-3xl md:p-10"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="mono text-xs font-bold tracking-widest text-[#E55B3C]">{inv.tag}</span>
+                  <h3 id="inv-title" className="editorial mt-2 text-2xl font-bold leading-snug md:text-3xl">{inv.title}</h3>
+                </div>
+                <button onClick={closeInv} aria-label="Close" className="shrink-0 border border-[#141414] p-2 hover:bg-[#141414] hover:text-white">
+                  <X size={18} />
+                </button>
+              </div>
+              <span className={`mt-4 inline-block border border-[#141414] px-2 py-1 text-xs font-bold ${inv.resolved ? "bg-[#F3B749]" : "bg-[#EFECE4]"}`}>{inv.status}</span>
 
+              <div className="mt-8 space-y-7">
+                {inv.sections.map((s) => (
+                  <section key={s.label}>
+                    <h4 className="mono text-xs font-bold uppercase tracking-widest text-[#E55B3C]">{s.label}</h4>
+                    <ul className="mt-2 list-disc space-y-2 pl-5 text-lg leading-8 text-black/85 marker:text-[#E55B3C]">
+                      {s.items.map((t) => <li key={t}>{t}</li>)}
+                    </ul>
+                    {inv.id === "billing-reset" && s.label === "Evidence" && (
+                      <>
+                      </>
+                    )}
+                  </section>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {/* FLOATING BUG TRACKER */}
       <div className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)]">
         {showHints && (
@@ -1214,11 +1321,26 @@ function App() {
           </div>
         )}
         <div className="flex items-center gap-2 rounded-full border border-[#141414] bg-[#F9F6F0] px-3 py-2 shadow-[3px_3px_0_#141414] sm:px-4">
-          <Bug size={15} className="shrink-0 text-[#E55B3C]"/>
-          <span className="whitespace-nowrap text-sm font-black text-sm">Spot the Bug: <span className="text-[#E55B3C]">{bugCount} of 4</span></span>
-          <button onClick={() => setShowHints(!showHints)} className="whitespace-nowrap text-xs font-bold underline underline-offset-2 text-sm">Need a hint?</button>
-          <button onClick={resetBugs} className="whitespace-nowrap border-l border-black/20 pl-2 text-xs font-bold hover:text-[#E55B3C] text-sm">Reset</button>
-        </div>
+  <button
+    onClick={() => setTrackerOpen((v) => !v)}
+    aria-expanded={trackerOpen}
+    aria-label="Spot the Bug tracker"
+    className="flex items-center gap-2 sm:pointer-events-none"
+  >
+    <Bug size={15} className="shrink-0 text-[#E55B3C]" />
+    <span className="whitespace-nowrap text-sm font-black">
+      <span className={trackerOpen ? "inline" : "hidden sm:inline"}>Spot the Bug: </span>
+      <span className="text-[#E55B3C]">
+        {bugCount}
+        {trackerOpen ? " of 4" : <><span className="hidden sm:inline"> of 4</span><span className="sm:hidden">/4</span></>}
+      </span>
+    </span>
+  </button>
+  <span className={`${trackerOpen ? "flex" : "hidden"} items-center gap-2 sm:flex`}>
+    <button onClick={() => setShowHints(!showHints)} className="whitespace-nowrap text-sm font-bold underline underline-offset-2">Need a hint?</button>
+    <button onClick={resetBugs} className="whitespace-nowrap border-l border-black/20 pl-2 text-sm font-bold hover:text-[#E55B3C]">Reset</button>
+  </span>
+</div>
       </div>
 
       {/* QA TOAST */}
